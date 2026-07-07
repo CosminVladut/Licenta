@@ -24,13 +24,14 @@ std::vector<i16>& Apu::samples() {
     return sampleBuf;
 }
 
+void Apu::clockFrameSequencer() {
+    if(powerOn) {
+        stepFrameSequencer();
+    }
+}
+
 void Apu::tick(u32 tcycles) {
     if(powerOn) {
-        frameTimer += tcycles;
-        while(frameTimer >= 8192) {
-            frameTimer -= 8192;
-            stepFrameSequencer();
-        }
         if(ch1.enabled) {
             ch1.timer -= static_cast<i32>(tcycles);
             while(ch1.timer <= 0) {
@@ -197,27 +198,27 @@ void Apu::mixSample() {
 }
 
 u8 Apu::read(u16 addr) const {
-    if(addr == 0xFF26) {
+    if(addr == kRegNr52) {
         return 0x70 | (powerOn ? 0x80 : 0x00)
              | (ch1.enabled ? 0x01 : 0x00)
              | (ch2.enabled ? 0x02 : 0x00)
              | (ch3.enabled ? 0x04 : 0x00)
              | (ch4.enabled ? 0x08 : 0x00);
     }
-    if(addr >= 0xFF30 && addr <= 0xFF3F) {
+    if(addr >= kWaveRamStart && addr <= kWaveRamEnd) {
         if(ch3.enabled) {
             return ch3.justRead ? waveRam[ch3.pos >> 1] : 0xFF;  // [particularitate hardware DMG] citirea CPU întoarce octetul real doar în acel ciclu, altfel 0xFF
         }
         return waveRam[addr & 0x0F];
     }
-    if(addr >= 0xFF10 && addr <= 0xFF25) {
-        return regs[addr - 0xFF10] | kReadMask[addr - 0xFF10];
+    if(addr >= kRegNr10 && addr <= kRegNr51) {
+        return regs[addr - kRegNr10] | kReadMask[addr - kRegNr10];
     }
     return 0xFF;
 }
 
 void Apu::write(u16 addr, u8 value) {
-    if(addr == 0xFF26) {
+    if(addr == kRegNr52) {
         bool on = value & 0x80;
         if(powerOn && !on) {
             powerOff();
@@ -225,7 +226,7 @@ void Apu::write(u16 addr, u8 value) {
         powerOn = on;
         return;
     }
-    if(addr >= 0xFF30 && addr <= 0xFF3F) {
+    if(addr >= kWaveRamStart && addr <= kWaveRamEnd) {
         if(ch3.enabled) {
             if(ch3.justRead) {  // [particularitate hardware DMG] scrierea CPU ajunge în memoria de undă doar în ciclul de citire
                 waveRam[ch3.pos >> 1] = value;
@@ -237,19 +238,19 @@ void Apu::write(u16 addr, u8 value) {
     }
     if(!powerOn) {
         switch(addr) {
-            case 0xFF11: {
+            case kRegNr11: {
                 ch1.lengthCounter = 64 - (value & 0x3F);
                 break;
             }
-            case 0xFF16: {
+            case kRegNr21: {
                 ch2.lengthCounter = 64 - (value & 0x3F);
                 break;
             }
-            case 0xFF1B: {
+            case kRegNr31: {
                 ch3.lengthCounter = 256 - value;
                 break;
             }
-            case 0xFF20: {
+            case kRegNr41: {
                 ch4.lengthCounter = 64 - (value & 0x3F);
                 break;
             }
@@ -259,8 +260,8 @@ void Apu::write(u16 addr, u8 value) {
         }
         return;
     }
-    if(addr >= 0xFF10 && addr <= 0xFF25) {
-        regs[addr - 0xFF10] = value;
+    if(addr >= kRegNr10 && addr <= kRegNr51) {
+        regs[addr - kRegNr10] = value;
         applyWrite(addr, value);
     }
 }
@@ -285,8 +286,8 @@ void Apu::powerOff() {
     u16 len2 = ch2.lengthCounter;
     u16 len3 = ch3.lengthCounter;
     u16 len4 = ch4.lengthCounter;
-    for(u16 addr = 0xFF10; addr <= 0xFF25; ++addr) {
-        regs[addr - 0xFF10] = 0;
+    for(u16 addr = kRegNr10; addr <= kRegNr51; ++addr) {
+        regs[addr - kRegNr10] = 0;
         applyWrite(addr, 0);
     }
     ch1.lengthCounter = len1;
@@ -302,7 +303,7 @@ void Apu::powerOff() {
 
 void Apu::applyWrite(u16 addr, u8 value) {
     switch(addr) {
-        case 0xFF10: {
+        case kRegNr10: {
             sweepPeriod = (value >> 4) & 7;
             sweepNegate = value & 0x08;
             sweepShift = value & 0x07;
@@ -311,12 +312,12 @@ void Apu::applyWrite(u16 addr, u8 value) {
             }
             break;
         }
-        case 0xFF11: {
+        case kRegNr11: {
             ch1.duty = value >> 6;
             ch1.lengthCounter = 64 - (value & 0x3F);
             break;
         }
-        case 0xFF12: {
+        case kRegNr12: {
             ch1.envVolume = value >> 4;
             ch1.envUp = value & 0x08;
             ch1.envPeriod = value & 0x07;
@@ -326,11 +327,11 @@ void Apu::applyWrite(u16 addr, u8 value) {
             }
             break;
         }
-        case 0xFF13: {
+        case kRegNr13: {
             ch1.freq = (ch1.freq & 0x0700) | value;
             break;
         }
-        case 0xFF14: {
+        case kRegNr14: {
             ch1.freq = (ch1.freq & 0x00FF) | ((value & 0x07) << 8);
             lengthQuirk(ch1.lengthEnable, ch1.lengthCounter, ch1.enabled, value, 64);
             if(value & 0x80) {
@@ -338,12 +339,12 @@ void Apu::applyWrite(u16 addr, u8 value) {
             }
             break;
         }
-        case 0xFF16: {
+        case kRegNr21: {
             ch2.duty = value >> 6;
             ch2.lengthCounter = 64 - (value & 0x3F);
             break;
         }
-        case 0xFF17: {
+        case kRegNr22: {
             ch2.envVolume = value >> 4;
             ch2.envUp = value & 0x08;
             ch2.envPeriod = value & 0x07;
@@ -353,11 +354,11 @@ void Apu::applyWrite(u16 addr, u8 value) {
             }
             break;
         }
-        case 0xFF18: {
+        case kRegNr23: {
             ch2.freq = (ch2.freq & 0x0700) | value;
             break;
         }
-        case 0xFF19: {
+        case kRegNr24: {
             ch2.freq = (ch2.freq & 0x00FF) | ((value & 0x07) << 8);
             lengthQuirk(ch2.lengthEnable, ch2.lengthCounter, ch2.enabled, value, 64);
             if(value & 0x80) {
@@ -365,26 +366,26 @@ void Apu::applyWrite(u16 addr, u8 value) {
             }
             break;
         }
-        case 0xFF1A: {
+        case kRegNr30: {
             ch3.dacOn = value & 0x80;
             if(!ch3.dacOn) {
                 ch3.enabled = false;
             }
             break;
         }
-        case 0xFF1B: {
+        case kRegNr31: {
             ch3.lengthCounter = 256 - value;
             break;
         }
-        case 0xFF1C: {
+        case kRegNr32: {
             ch3.volCode = (value >> 5) & 0x03;
             break;
         }
-        case 0xFF1D: {
+        case kRegNr33: {
             ch3.freq = (ch3.freq & 0x0700) | value;
             break;
         }
-        case 0xFF1E: {
+        case kRegNr34: {
             ch3.freq = (ch3.freq & 0x00FF) | ((value & 0x07) << 8);
             lengthQuirk(ch3.lengthEnable, ch3.lengthCounter, ch3.enabled, value, 256);
             if(value & 0x80) {
@@ -392,11 +393,11 @@ void Apu::applyWrite(u16 addr, u8 value) {
             }
             break;
         }
-        case 0xFF20: {
+        case kRegNr41: {
             ch4.lengthCounter = 64 - (value & 0x3F);
             break;
         }
-        case 0xFF21: {
+        case kRegNr42: {
             ch4.envVolume = value >> 4;
             ch4.envUp = value & 0x08;
             ch4.envPeriod = value & 0x07;
@@ -406,24 +407,24 @@ void Apu::applyWrite(u16 addr, u8 value) {
             }
             break;
         }
-        case 0xFF22: {
+        case kRegNr43: {
             ch4.shift = value >> 4;
             ch4.width7 = value & 0x08;
             ch4.divCode = value & 0x07;
             break;
         }
-        case 0xFF23: {
+        case kRegNr44: {
             lengthQuirk(ch4.lengthEnable, ch4.lengthCounter, ch4.enabled, value, 64);
             if(value & 0x80) {
                 triggerNoise();
             }
             break;
         }
-        case 0xFF24: {
+        case kRegNr50: {
             nr50 = value;
             break;
         }
-        case 0xFF25: {
+        case kRegNr51: {
             nr51 = value;
             break;
         }

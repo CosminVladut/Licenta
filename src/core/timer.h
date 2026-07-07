@@ -11,6 +11,9 @@ public:
 
     u8 read(u16 addr) const;
     void write(u16 addr, u8 value);
+    bool divApuBit() const {
+        return (divCounter >> 12) & 1;
+    }
     void serialize(StateOut& s) const;
     void deserialize(StateIn& s);
 
@@ -19,6 +22,9 @@ private:
     u8 tima = 0;
     u8 tma = 0;
     u8 tac = 0xF8;
+    u8 reloading = 0;
 
     bool selectedBit() const;
+    bool inputLine() const;
+    void incrementTima();
 };

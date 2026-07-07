@@ -8,7 +8,8 @@ namespace {
 
 constexpr u32 kDotsPerLine = 456;
 constexpr u32 kLinesPerFrame = 154;
-constexpr u32 kMode3End = 80 + 172;
+constexpr u32 kMode2End = 80;
+constexpr u32 kMode3End = kMode2End + 172;
 
 // [eroare hardware DMG] coruperea OAM: o incrementare/decrementare pe 16 biți sau o scriere în OAM în timpul modului 2 corupe un rând. Algoritm reimplementat după comportamentul documentat și după SameBoy (MIT) Core/memory.c.
 u16 glitch(u16 a, u16 b, u16 c) {
@@ -37,7 +38,7 @@ u16 glitchQuaternary(u16 a, u16 b, u16 c, u16 d, u16 e, u16 f, u16 g, u16 h) {
 }
 
 void Ppu::tick(u32 tcycles, u8& intFlags) {
-    if(!(lcdc & 0x80)) {
+    if(!(lcdc & kLcdcEnable)) {
         return;
     }
     for(u32 i = 0; i < tcycles; ++i) {
@@ -65,7 +66,7 @@ void Ppu::updateStat(u8& intFlags) {
     u8 mode;
     if(ly >= kLcdHeight) {
         mode = 1;
-    } else if(dot < 80) {
+    } else if(dot < kMode2End) {
         mode = 2;
     } else if(dot < kMode3End) {
         mode = 3;
@@ -73,11 +74,11 @@ void Ppu::updateStat(u8& intFlags) {
         mode = 0;
     }
     bool lycMatch = (ly == lyc);
-    stat = 0x80 | (stat & 0x78) | (lycMatch ? 0x04 : 0x00) | mode;
-    bool line = ((stat & 0x08) && mode == 0)
-             || ((stat & 0x10) && mode == 1)
-             || ((stat & 0x20) && mode == 2)
-             || ((stat & 0x40) && lycMatch);
+    stat = 0x80 | (stat & 0x78) | (lycMatch ? kStatLycFlag : 0x00) | mode;
+    bool line = ((stat & kStatMode0Int) && mode == 0)
+             || ((stat & kStatMode1Int) && mode == 1)
+             || ((stat & kStatMode2Int) && mode == 2)
+             || ((stat & kStatLycInt) && lycMatch);
     if(line && !statLine) {
         intFlags |= kIntStat;
     }
@@ -88,7 +89,7 @@ u8 Ppu::fetchTilePixel(u8 tx, u8 ty, bool highMap) const {
     u16 mapBase = highMap ? 0x1C00 : 0x1800;
     u8 tileIndex = vram[mapBase + (ty / 8) * 32 + (tx / 8)];
     u16 tileAddr;
-    if(lcdc & 0x10) {
+    if(lcdc & kLcdcTileData) {
         tileAddr = tileIndex * 16;
     } else {
         tileAddr = static_cast<u16>(0x1000 + static_cast<i8>(tileIndex) * 16);
@@ -102,15 +103,15 @@ u8 Ppu::fetchTilePixel(u8 tx, u8 ty, bool highMap) const {
 void Ppu::renderScanline() {
     std::array<u8, kLcdWidth> bgIndex{};
     u32* line = fb.data() + static_cast<u32>(ly) * kLcdWidth;
-    if(lcdc & 0x01) {
+    if(lcdc & kLcdcBgEnable) {
         u8 mapY = static_cast<u8>(ly + scy);
         for(u32 x = 0; x < kLcdWidth; ++x) {
-            bgIndex[x] = fetchTilePixel(static_cast<u8>(x + scx), mapY, lcdc & 0x08);
+            bgIndex[x] = fetchTilePixel(static_cast<u8>(x + scx), mapY, lcdc & kLcdcBgMap);
         }
-        if((lcdc & 0x20) && ly >= wy && wx <= 166) {
+        if((lcdc & kLcdcWindowEnable) && ly >= wy && wx <= 166) {
             i32 startX = wx - 7;
             for(i32 x = std::max(startX, 0); x < static_cast<i32>(kLcdWidth); ++x) {
-                bgIndex[x] = fetchTilePixel(static_cast<u8>(x - startX), windowLine, lcdc & 0x40);
+                bgIndex[x] = fetchTilePixel(static_cast<u8>(x - startX), windowLine, lcdc & kLcdcWindowMap);
             }
             ++windowLine;
         }
@@ -118,13 +119,13 @@ void Ppu::renderScanline() {
     for(u32 x = 0; x < kLcdWidth; ++x) {
         line[x] = shades[(bgp >> (bgIndex[x] * 2)) & 0x03];
     }
-    if(lcdc & 0x02) {
+    if(lcdc & kLcdcObjEnable) {
         renderSprites(line, bgIndex.data());
     }
 }
 
 void Ppu::renderSprites(u32* line, const u8* bgIndex) {
-    u8 height = (lcdc & 0x04) ? 16 : 8;
+    u8 height = (lcdc & kLcdcObjSize) ? 16 : 8;
     std::array<u8, 10> selected{};
     u32 count = 0;
     for(u8 i = 0; i < 40 && count < 10; ++i) {
@@ -176,37 +177,37 @@ void Ppu::renderSprites(u32* line, const u8* bgIndex) {
 
 u8 Ppu::readReg(u16 addr) const {
     switch(addr) {
-        case 0xFF40: {
+        case kRegLcdc: {
             return lcdc;
         }
-        case 0xFF41: {
+        case kRegStat: {
             return stat | 0x80;
         }
-        case 0xFF42: {
+        case kRegScy: {
             return scy;
         }
-        case 0xFF43: {
+        case kRegScx: {
             return scx;
         }
-        case 0xFF44: {
+        case kRegLy: {
             return ly;
         }
-        case 0xFF45: {
+        case kRegLyc: {
             return lyc;
         }
-        case 0xFF47: {
+        case kRegBgp: {
             return bgp;
         }
-        case 0xFF48: {
+        case kRegObp0: {
             return obp0;
         }
-        case 0xFF49: {
+        case kRegObp1: {
             return obp1;
         }
-        case 0xFF4A: {
+        case kRegWy: {
             return wy;
         }
-        case 0xFF4B: {
+        case kRegWx: {
             return wx;
         }
         default: {
@@ -215,12 +216,12 @@ u8 Ppu::readReg(u16 addr) const {
     }
 }
 
-void Ppu::writeReg(u16 addr, u8 value) {
+void Ppu::writeReg(u16 addr, u8 value, u8& intFlags) {
     switch(addr) {
-        case 0xFF40: {
-            bool wasOn = lcdc & 0x80;
+        case kRegLcdc: {
+            bool wasOn = lcdc & kLcdcEnable;
             lcdc = value;
-            bool isOn = lcdc & 0x80;
+            bool isOn = lcdc & kLcdcEnable;
             if(!isOn) {
                 ly = 0;
                 dot = 0;
@@ -236,39 +237,47 @@ void Ppu::writeReg(u16 addr, u8 value) {
             }
             break;
         }
-        case 0xFF41: {
+        case kRegStat: {
+            // [particularitate hardware DMG] orice scriere în STAT se comportă un ciclu ca și
+            // cum s-ar fi scris 0xFF: în HBlank, VBlank sau la coincidența LY=LYC apare o
+            // întrerupere STAT falsă (Road Rash depinde de acest defect)
+            u8 mode = stat & 0x03;
+            if((lcdc & kLcdcEnable) && !statLine && (mode == 0 || mode == 1 || (stat & kStatLycFlag))) {
+                intFlags |= kIntStat;
+                statLine = true;
+            }
             stat = (stat & 0x87) | (value & 0x78);
             break;
         }
-        case 0xFF42: {
+        case kRegScy: {
             scy = value;
             break;
         }
-        case 0xFF43: {
+        case kRegScx: {
             scx = value;
             break;
         }
-        case 0xFF45: {
+        case kRegLyc: {
             lyc = value;
             break;
         }
-        case 0xFF47: {
+        case kRegBgp: {
             bgp = value;
             break;
         }
-        case 0xFF48: {
+        case kRegObp0: {
             obp0 = value;
             break;
         }
-        case 0xFF49: {
+        case kRegObp1: {
             obp1 = value;
             break;
         }
-        case 0xFF4A: {
+        case kRegWy: {
             wy = value;
             break;
         }
-        case 0xFF4B: {
+        case kRegWx: {
             wx = value;
             break;
         }
@@ -287,7 +296,7 @@ void Ppu::writeVram(u16 addr, u8 value) {
 }
 
 i32 Ppu::oamAccessedRow() const {
-    if(!(lcdc & 0x80) || ly >= kLcdHeight || dot >= 80) {
+    if(!(lcdc & kLcdcEnable) || ly >= kLcdHeight || dot >= kMode2End) {
         return -1;
     }
     return static_cast<i32>(dot / 4 + 1) * 8;

@@ -17,6 +17,7 @@ public:
     void deserialize(StateIn& s);
 
     std::vector<i16>& samples();
+    void clockFrameSequencer();
 
 private:
     struct Square {

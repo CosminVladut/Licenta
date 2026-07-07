@@ -50,5 +50,8 @@ private:
     std::array<u8, 0x2000> wram{};
     std::array<u8, 0x7F> hram{};
     u8 serialData = 0;
+    u8 serialCtrl = 0;
+    i32 serialCounter = 0;
+    bool divApuPrev = false;
     std::string serialLog;
 };

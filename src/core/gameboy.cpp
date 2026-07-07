@@ -56,11 +56,11 @@ GbState GameBoy::snapshot() {
     s.halted = cpu.halted;
     s.intFlags = bus.intFlags;
     s.intEnable = bus.intEnable;
-    s.lcdc = bus.readRaw(0xFF40);
-    s.stat = bus.readRaw(0xFF41);
-    s.ly = bus.readRaw(0xFF44);
-    s.scy = bus.readRaw(0xFF42);
-    s.scx = bus.readRaw(0xFF43);
+    s.lcdc = bus.readRaw(kRegLcdc);
+    s.stat = bus.readRaw(kRegStat);
+    s.ly = bus.readRaw(kRegLy);
+    s.scy = bus.readRaw(kRegScy);
+    s.scx = bus.readRaw(kRegScx);
     s.cycles = totalCycles;
     return s;
 }

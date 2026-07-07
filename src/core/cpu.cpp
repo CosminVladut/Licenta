@@ -6,6 +6,12 @@
 #include "core/bus.h"
 #include "core/savestate.h"
 
+namespace {
+
+constexpr u16 kIntVectors[5] = {kVecVBlank, kVecStat, kVecTimer, kVecSerial, kVecJoypad};
+
+}
+
 Cpu::Cpu(Bus& bus) : bus(bus) {
 }
 
@@ -371,7 +377,7 @@ u32 Cpu::serviceInterrupt(u8 pending) {
     }
     bus.intFlags &= ~(1 << index);
     push16(pc);
-    pc = static_cast<u16>(0x0040 + index * 8);
+    pc = kIntVectors[index];
     return 20;
 }
 
@@ -473,7 +479,9 @@ u32 Cpu::execute(u8 opcode) {
             return 4;
         }
         case 0x10: {
+            // [particularitate hardware DMG] STOP resetează divizorul intern (DIV)
             fetch8();
+            bus.writeRaw(kRegDiv, 0);
             return 4;
         }
         case 0x11: {
@@ -748,7 +756,7 @@ u32 Cpu::execute(u8 opcode) {
             return callCc(f & kFlagC);
         }
         case 0xE0: {
-            bus.write8(0xFF00 + fetch8(), a);
+            bus.write8(kIoStart + fetch8(), a);
             return 12;
         }
         case 0xE1: {
@@ -756,7 +764,7 @@ u32 Cpu::execute(u8 opcode) {
             return 12;
         }
         case 0xE2: {
-            bus.write8(0xFF00 + c, a);
+            bus.write8(kIoStart + c, a);
             return 8;
         }
         case 0xE5: {
@@ -776,7 +784,7 @@ u32 Cpu::execute(u8 opcode) {
             return 16;
         }
         case 0xF0: {
-            a = bus.read8(0xFF00 + fetch8());
+            a = bus.read8(kIoStart + fetch8());
             return 12;
         }
         case 0xF1: {
@@ -786,7 +794,7 @@ u32 Cpu::execute(u8 opcode) {
             return 12;
         }
         case 0xF2: {
-            a = bus.read8(0xFF00 + c);
+            a = bus.read8(kIoStart + c);
             return 8;
         }
         case 0xF3: {

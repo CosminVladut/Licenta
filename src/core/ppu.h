@@ -7,6 +7,21 @@
 struct StateOut;
 struct StateIn;
 
+inline constexpr u8 kLcdcEnable = 0x80;
+inline constexpr u8 kLcdcWindowMap = 0x40;
+inline constexpr u8 kLcdcWindowEnable = 0x20;
+inline constexpr u8 kLcdcTileData = 0x10;
+inline constexpr u8 kLcdcBgMap = 0x08;
+inline constexpr u8 kLcdcObjSize = 0x04;
+inline constexpr u8 kLcdcObjEnable = 0x02;
+inline constexpr u8 kLcdcBgEnable = 0x01;
+
+inline constexpr u8 kStatLycInt = 0x40;
+inline constexpr u8 kStatMode2Int = 0x20;
+inline constexpr u8 kStatMode1Int = 0x10;
+inline constexpr u8 kStatMode0Int = 0x08;
+inline constexpr u8 kStatLycFlag = 0x04;
+
 class Ppu {
 public:
     void tick(u32 tcycles, u8& intFlags);
@@ -14,7 +29,7 @@ public:
     void deserialize(StateIn& s);
 
     u8 readReg(u16 addr) const;
-    void writeReg(u16 addr, u8 value);
+    void writeReg(u16 addr, u8 value, u8& intFlags);
     u8 readVram(u16 addr) const;
     void writeVram(u16 addr, u8 value);
     u8 readOam(u16 addr) const;

@@ -586,7 +586,7 @@ void Window::drawDebugWindow() {
         ImGui::Image((ImTextureID)(intptr_t)oamTex, ImVec2(216, 255));
         ImGui::BeginChild("oamlist", ImVec2(0, 150));
         for(u32 i = 0; i < 40; ++i) {
-            u16 oam = static_cast<u16>(0xFE00 + i * 4);
+            u16 oam = static_cast<u16>(kOamStart + i * 4);
             int y = gb->peek(oam) - 16;
             int x = gb->peek(oam + 1) - 8;
             u8 tile = gb->peek(oam + 2);
@@ -635,11 +635,11 @@ void Window::drawDebugWindow() {
         memFocusValue = true;
         memSearchMode = false;
         u16 cur = static_cast<u16>(std::strtol(addrBuf, nullptr, 16));
-        if(cur < 0x8000 && !memSearchHits.empty()) {
+        if(cur < kVramStart && !memSearchHits.empty()) {
             int count = static_cast<int>(memSearchHits.size());
             for(int i = 0; i < count; ++i) {
                 int idx = (memSearchIdx + i) % count;
-                if(memSearchHits[idx] >= 0x8000) {
+                if(memSearchHits[idx] >= kVramStart) {
                     memSearchIdx = idx;
                     std::snprintf(addrBuf, sizeof(addrBuf), "%04X", memSearchHits[idx]);
                     scrollMem = true;
@@ -654,7 +654,7 @@ void Window::drawDebugWindow() {
         scrollMem = true;
     }
     u16 target = static_cast<u16>(std::strtol(addrBuf, nullptr, 16));
-    bool writable = target >= 0x8000;
+    bool writable = target >= kVramStart;
 
     if(!ImGui::IsAnyItemActive()) {
         int delta = 0;
@@ -678,7 +678,7 @@ void Window::drawDebugWindow() {
                 scrollMem = true;
             }
             target = static_cast<u16>(nt);
-            writable = target >= 0x8000;
+            writable = target >= kVramStart;
             std::snprintf(addrBuf, sizeof(addrBuf), "%04X", target);
             std::snprintf(valBuf, sizeof(valBuf), "%02X", gb->peek(target));
         }
@@ -804,7 +804,7 @@ void Window::updateTileTexture() {
     static constexpr u32 shades[4] = {0xFFFFFFFF, 0xFFAAAAAA, 0xFF555555, 0xFF000000};
     static u32 pixels[128 * 192];
     for(u32 t = 0; t < 384; ++t) {
-        u16 base = static_cast<u16>(0x8000 + t * 16);
+        u16 base = static_cast<u16>(kVramStart + t * 16);
         u32 tileCol = t % 16;
         u32 tileRow = t / 16;
         for(u32 row = 0; row < 8; ++row) {
@@ -829,12 +829,12 @@ void Window::updateOamTexture() {
     for(int i = 0; i < 72 * 85; ++i) {
         pixels[i] = 0xFF202020;
     }
-    u8 lcdc = gb->peek(0xFF40);
-    u8 obp0 = gb->peek(0xFF48);
-    u8 obp1 = gb->peek(0xFF49);
-    int height = (lcdc & 0x04) ? 16 : 8;
+    u8 lcdc = gb->peek(kRegLcdc);
+    u8 obp0 = gb->peek(kRegObp0);
+    u8 obp1 = gb->peek(kRegObp1);
+    int height = (lcdc & kLcdcObjSize) ? 16 : 8;
     for(u32 i = 0; i < 40; ++i) {
-        u16 oam = static_cast<u16>(0xFE00 + i * 4);
+        u16 oam = static_cast<u16>(kOamStart + i * 4);
         u8 tile = gb->peek(oam + 2);
         u8 attr = gb->peek(oam + 3);
         bool yflip = attr & 0x40;
@@ -850,7 +850,7 @@ void Window::updateOamTexture() {
                 t = (srcRow < 8) ? (tile & 0xFE) : (tile | 0x01);
                 inRow = srcRow & 7;
             }
-            u16 addr = static_cast<u16>(0x8000 + t * 16 + inRow * 2);
+            u16 addr = static_cast<u16>(kVramStart + t * 16 + inRow * 2);
             u8 lo = gb->peek(addr);
             u8 hi = gb->peek(addr + 1);
             for(int c = 0; c < 8; ++c) {
